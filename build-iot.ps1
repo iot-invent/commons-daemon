@@ -7,6 +7,7 @@
 #   .\build-iot.ps1 -Arch x64       # one architecture, or a list: -Arch x64,x86
 #   .\build-iot.ps1 -Clean
 #   .\build-iot.ps1 -NoInstall      # fail instead of installing missing tools
+#   .\build-iot.ps1 -IconDir <dir>  # icons of a product: procrunw.ico, procrunr.ico, procruns.ico
 #
 # Output: dist\<arch>\prunsrv.exe, dist\<arch>\prunmgr.exe, log in build-iot.log
 
@@ -15,6 +16,9 @@ param(
     # x64, x86, arm64; a comma separated list also works through build-iot.cmd
     [string[]] $Arch = @('x64', 'x86', 'arm64'),
     [switch] $Clean,
+    # Directory with procrunw.ico (application), procrunr.ico (running) and procruns.ico
+    # (stopped), which replace the procrun icons in this build only.
+    [string] $IconDir,
     [switch] $NoInstall
 )
 
@@ -151,6 +155,28 @@ Write-Host "JAVA_HOME:     $javaHome"
 
 # --- build -------------------------------------------------------------------
 
+# Icons of a product: copied over src\native\windows\resources for this build and restored
+# afterwards. The .res files are always rebuilt, nmake does not see a changed icon.
+$resources = Join-Path $root 'src\native\windows\resources'
+$icons = 'procrunw.ico', 'procrunr.ico', 'procruns.ico'
+$iconBackup = $null
+if ($IconDir) {
+    foreach ($i in $icons) {
+        if (-not (Test-Path (Join-Path $IconDir $i))) { throw "$i is missing in $IconDir." }
+    }
+    $iconBackup = Join-Path ([IO.Path]::GetTempPath()) "procrun-icons-$PID"
+    New-Item -ItemType Directory -Force -Path $iconBackup | Out-Null
+    foreach ($i in $icons) {
+        Copy-Item (Join-Path $resources $i) $iconBackup
+        Copy-Item -Force (Join-Path $IconDir $i) $resources
+    }
+    Write-Host "Icons:         $IconDir"
+}
+foreach ($app in 'prunsrv', 'prunmgr') {
+    Get-ChildItem -Path (Join-Path $root "src\native\windows\apps\$app") -Recurse -Filter '*.res' |
+        Remove-Item -Force
+}
+
 $hostArch = if ([Environment]::Is64BitOperatingSystem) { 'amd64' } else { 'x86' }
 $target = 'install'
 
@@ -185,6 +211,10 @@ foreach ($a in $Arch) {
 }
 
 } finally {
+    if ($iconBackup) {
+        foreach ($i in $icons) { Copy-Item -Force (Join-Path $iconBackup $i) $resources }
+        Remove-Item -Recurse -Force $iconBackup
+    }
     Stop-Transcript | Out-Null
     Write-Host "Log: $log"
 }

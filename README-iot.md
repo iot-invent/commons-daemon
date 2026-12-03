@@ -48,3 +48,8 @@ The script installs missing tools with winget (Visual Studio Build Tools with th
 workload, Temurin JDK for `jni.h`) and writes `dist\<arch>\prunsrv.exe` and `prunmgr.exe`
 with their SHA-256, the whole output goes to `build-iot.log`. `-NoInstall` fails instead of
 installing.
+
+A product with its own icons builds with `-IconDir <dir>`: the directory holds `procrunw.ico`
+(application icon), `procrunr.ico` (tray, service running) and `procruns.ico` (tray, service
+stopped). They replace the procrun icons for this build only, the sources stay unchanged. The
+CrossTalk Agent keeps its icons in `dist/se/install/windows/icons` of crosstalk-agent.
