@@ -326,6 +326,61 @@ apxServiceSetOptions(APXHANDLE hService,
     return TRUE;
 }
 
+/*
+ * IoT Invent: configure the recovery of the service.
+ * dwRestartDelay > 0: restart the service dwRestartDelay ms after every failure,
+ * including a stop with a non-zero exit code. dwRestartDelay == 0: no recovery.
+ */
+BOOL
+apxServiceSetRestartDelay(APXHANDLE hService, DWORD dwRestartDelay)
+{
+    LPAPXSERVICE lpService;
+    SERVICE_FAILURE_ACTIONSW sActions;
+    SERVICE_FAILURE_ACTIONS_FLAG sFlag;
+    SC_ACTION aActions[3];
+    int i;
+
+    if (hService->dwType != APXHANDLE_TYPE_SERVICE) {
+        return FALSE;
+    }
+    lpService = APXHANDLE_DATA(hService);
+    if (lpService->bManagerMode || IS_INVALID_HANDLE(lpService->hService)) {
+        apxLogWrite(APXLOG_MARK_WARN "Can't set recovery for service: Service is not open.");
+        return FALSE;
+    }
+
+    AplZeroMemory(&sActions, sizeof(sActions));
+    if (dwRestartDelay > 0) {
+        for (i = 0; i < 3; i++) {
+            aActions[i].Type  = SC_ACTION_RESTART;
+            aActions[i].Delay = dwRestartDelay;
+        }
+        sActions.dwResetPeriod = 24 * 60 * 60;
+        sActions.cActions      = 3;
+        sActions.lpsaActions   = aActions;
+    }
+    else {
+        /* An empty action list with a reset period removes the actions. */
+        sActions.dwResetPeriod = 0;
+        sActions.cActions      = 0;
+        sActions.lpsaActions   = NULL;
+    }
+    if (!ChangeServiceConfig2W(lpService->hService, SERVICE_CONFIG_FAILURE_ACTIONS, &sActions)) {
+        apxLogWrite(APXLOG_MARK_SYSERR);
+        apxLogWrite(APXLOG_MARK_WARN "Can't set recovery for service: Failed to change the failure actions.");
+        return FALSE;
+    }
+    /* Also run the actions when the service stops with a non-zero exit code. */
+    sFlag.fFailureActionsOnNonCrashFailures = dwRestartDelay > 0;
+    if (!ChangeServiceConfig2W(lpService->hService, SERVICE_CONFIG_FAILURE_ACTIONS_FLAG, &sFlag)) {
+        apxLogWrite(APXLOG_MARK_SYSERR);
+        apxLogWrite(APXLOG_MARK_WARN "Can't set recovery for service: Failed to change the failure actions flag.");
+        return FALSE;
+    }
+    apxLogWrite(APXLOG_MARK_DEBUG "Service recovery: restart after %d ms.", dwRestartDelay);
+    return TRUE;
+}
+
 static BOOL
 __apxStopDependentServices(LPAPXSERVICE lpService)
 {

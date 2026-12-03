@@ -541,6 +541,20 @@ will add the new value(s) to any existing value(s).
         has created.</td>
     </tr>
     <tr>
+    <td>--RestartDelay</td>
+    <td>0 (no recovery)</td>
+    <td>IoT Invent fork. Sets the recovery of the service when it is installed
+        or updated: the service control manager restarts the service this many
+        milliseconds after a failure, including a stop with a non-zero exit code
+        of the JVM. 0 removes the recovery actions. With <code>--StartMode=jvm</code>
+        an application restarts itself with <code>System.exit(n)</code>, n &gt; 0.
+        Before the JVM is created on every start, a file <code>update.jar</code>
+        in the StartPath is renamed to <code>update.applying.jar</code>, run with
+        <code>&lt;JavaHome&gt;\bin\java.exe -jar update.applying.jar</code> and
+        deleted. The Java home comes from <code>--JavaHome</code>, else from
+        <code>--Jvm</code>, else from the registry.</td>
+    </tr>
+    <tr>
     <td>--LogPath</td>
     <td>%SystemRoot%\System32\LogFiles\Apache</td>
     <td>Defines the path for logging. Creates the directory if necessary.</td>

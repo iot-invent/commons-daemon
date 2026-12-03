@@ -73,7 +73,9 @@ static LPCWSTR  PRSRV_PBIN        = L"\\bin";
 static LPCWSTR  PRSRV_SIGNAL      = L"SIGNAL";
 static LPCWSTR  PRSV_JVMOPTS9     = L"JDK_JAVA_OPTIONS=";
 static LPCWSTR  STYPE_INTERACTIVE = L"interactive";
-static LPCWSTR  UPD_COMMAND = L"-jar update.jar";
+/* IoT Invent: program update, see processUpdate() */
+static LPCWSTR  UPD_JAR           = L"update.jar";
+static LPCWSTR  UPD_APPLYING      = L"update.applying.jar";
 
 static LPWSTR       _service_name = NULL;
 /* Allowed procrun commands */
@@ -154,6 +156,8 @@ static APXCMDLINEOPT _options[] = {
 /* 38 */    { L"LogJniMessages",    L"LogJniMessages",  L"Log",         APXCMDOPT_INT | APXCMDOPT_REG, NULL, 1},
 /* 39 */    { L"PidFile",           L"PidFile",         L"Log",         APXCMDOPT_STR | APXCMDOPT_REG, NULL, 0},
 /* 40 */    { L"Rotate",            L"Rotate",          L"Log",         APXCMDOPT_INT | APXCMDOPT_REG, NULL, 0},
+            /* IoT Invent: service recovery, restart after a failure or a non-zero exit code */
+/* 41 */    { L"RestartDelay",      L"RestartDelay",    L"Start",       APXCMDOPT_INT | APXCMDOPT_REG, NULL, 0},
             /* NULL terminate the array */
             { NULL }
 };
@@ -218,6 +222,8 @@ static APXCMDLINEOPT _options[] = {
 #define SO_JNIVFPRINTF      GET_OPT_I(38)
 #define SO_PIDFILE          GET_OPT_V(39)
 #define SO_LOGROTATE        GET_OPT_I(40)
+#define SO_RESTARTDELAY     GET_OPT_I(41)
+#define ST_RESTARTDELAY     GET_OPT_T(41)
 
 static SERVICE_STATUS        _service_status;
 static SERVICE_STATUS_HANDLE _service_status_handle = NULL;
@@ -886,6 +892,12 @@ static BOOL docmdInstallService(LPAPXCMDLINE lpCmdline)
             apxLogWrite(APXLOG_MARK_WARN "Failed to configure service for delayed startup");
         }
     }
+    /* IoT Invent: configure the recovery */
+    if (rv && (ST_RESTARTDELAY & APXCMDOPT_FOUND)) {
+        if (!apxServiceSetRestartDelay(hService, SO_RESTARTDELAY)) {
+            apxLogWrite(APXLOG_MARK_WARN "Failed to configure the service recovery");
+        }
+    }
     /* Set the --Description */
     if (rv) {
         LPCWSTR sd = NULL;
@@ -1145,6 +1157,10 @@ static BOOL docmdUpdateService(LPAPXCMDLINE lpCmdline)
                                          dwStart,
                                          bDelayedStart,
                                          SERVICE_NO_CHANGE));
+        /* IoT Invent: configure the recovery */
+        if (ST_RESTARTDELAY & APXCMDOPT_FOUND) {
+            rv = (rv && apxServiceSetRestartDelay(hService, SO_RESTARTDELAY));
+        }
 
         apxLogWrite(APXLOG_MARK_INFO "Updated service '%S'.",
                     lpCmdline->szApplication);
@@ -1486,49 +1502,130 @@ cleanup:
     }
     return rv;
 }
-static DWORD processUpdate() {
-	
-	WCHAR  			updateCmd[SIZ_PATHLEN];
-	LPWSTR 			szJavaHome = SO_JAVAHOME;
-	int 			ret;
-	char 			output[SIZ_PATHLEN];
-	WIN32_FIND_DATA FileData;
-	HANDLE          hSearch;
-	
-	hSearch = FindFirstFile(TEXT("update.jar"), &FileData); 
-	if (hSearch == INVALID_HANDLE_VALUE) { 
-		apxLogWrite(APXLOG_MARK_INFO "No update available");
-		return 0;
-	}
-	FindClose(hSearch);
-	if(!szJavaHome) {
-		if(_jni_jvmpath) {
-			szJavaHome= _jni_jvmpath;
-		}
-	}
-	if(!szJavaHome) {
-		szJavaHome = apxGetJavaSoftHome(NULL, TRUE);
-	}
-	if(!szJavaHome) {
-		szJavaHome = apxGetJavaSoftHome(NULL, FALSE);
-	}
-	if(!szJavaHome) {
-		apxLogWrite(APXLOG_MARK_INFO "No JAVA_HOME for update found.");
-		return 1;
-	}		
-	lstrlcatW(updateCmd, SIZ_PATHLEN, L"\"\"");
-	lstrlcatW(updateCmd, SIZ_PATHLEN, szJavaHome);
-    lstrlcatW(updateCmd, SIZ_PATHLEN, L"bin\\java.exe\" -jar update.jar\"");
-	sprintf(output, "%ls", updateCmd );
-	apxLogWrite(APXLOG_MARK_INFO "Start update '%s'.", output);
-	ret = system(output);
-	apxLogWrite(APXLOG_MARK_INFO "Update result '%d'.", ret);
-	if (!DeleteFileW(TEXT("update.jar"))) {
-		/* Delete failed. Either no access or opened */
-        apxLogWrite(APXLOG_MARK_ERROR "Failed to delete Update file 'update.jar'.");
+/*
+ * IoT Invent: apply a pending program update before the JVM is created.
+ *
+ * The application downloads an update package as update.jar into its working
+ * directory (StartPath) and stops with a non-zero exit code. The service is
+ * restarted by its recovery actions (see --RestartDelay), and before the JVM
+ * loads any jar this runs "<JavaHome>\bin\java.exe -jar update.applying.jar",
+ * so the package can replace the application's jars. The package is renamed
+ * first, so a package that cannot be deleted is never applied twice.
+ * The exit code of the updater is logged only, the service starts either way.
+ */
+
+/* Derive the Java home from the path of jvm.dll: <home>\bin\server\jvm.dll */
+static BOOL javaHomeFromJvmPath(LPCWSTR szJvmPath, LPWSTR szHome, DWORD cchHome)
+{
+    LPWSTR p;
+    int    i;
+
+    if (!IS_VALID_STRING(szJvmPath) || !lstrcmpiW(szJvmPath, PRSRV_AUTO))
+        return FALSE;
+    lstrlcpyW(szHome, cchHome, szJvmPath);
+    for (i = 0; i < 3; i++) {
+        if (!(p = wcsrchr(szHome, L'\\')))
+            return FALSE;
+        *p = L'\0';
+    }
+    return szHome[0] != L'\0';
+}
+
+static BOOL findUpdateJava(LPWSTR szJava, DWORD cchJava)
+{
+    WCHAR  szHome[SIZ_PATHLEN];
+    LPWSTR szReg = NULL;
+    SIZE_T len;
+
+    szHome[0] = L'\0';
+    if (IS_VALID_STRING(SO_JAVAHOME))
+        lstrlcpyW(szHome, SIZ_PATHLEN, SO_JAVAHOME);
+    else if (!javaHomeFromJvmPath(_jni_jvmpath, szHome, SIZ_PATHLEN)) {
+        if (!(szReg = apxGetJavaSoftHome(gPool, TRUE)))
+            szReg = apxGetJavaSoftHome(gPool, FALSE);
+        if (szReg)
+            lstrlcpyW(szHome, SIZ_PATHLEN, szReg);
+    }
+    if (!szHome[0])
+        return FALSE;
+    /* PRSRV_JBIN starts with a backslash */
+    len = lstrlenW(szHome);
+    if (len > 0 && szHome[len - 1] == L'\\')
+        szHome[len - 1] = L'\0';
+    lstrlcpyW(szJava, cchJava, szHome);
+    lstrlcatW(szJava, cchJava, PRSRV_JBIN);
+    return GetFileAttributesW(szJava) != INVALID_FILE_ATTRIBUTES;
+}
+
+static DWORD processUpdate(void)
+{
+    WCHAR               szJava[SIZ_PATHLEN];
+    WCHAR               szCmd[SIZ_HUGLEN];
+    STARTUPINFOW        si;
+    PROCESS_INFORMATION pi;
+    DWORD               dwWait;
+    DWORD               dwExit = 0;
+    DWORD               rv     = 0;
+
+    if (GetFileAttributesW(UPD_JAR) == INVALID_FILE_ATTRIBUTES) {
+        apxLogWrite(APXLOG_MARK_DEBUG "No update available.");
+        return 0;
+    }
+    if (!findUpdateJava(szJava, SIZ_PATHLEN)) {
+        apxLogWrite(APXLOG_MARK_ERROR "Update '%S' found, but no java.exe. Set --JavaHome or --Jvm.", UPD_JAR);
         return 1;
     }
-	
+    /* A leftover of an interrupted update is replaced by the new package */
+    if (GetFileAttributesW(UPD_APPLYING) != INVALID_FILE_ATTRIBUTES && !DeleteFileW(UPD_APPLYING)) {
+        apxLogWrite(APXLOG_MARK_SYSERR);
+        apxLogWrite(APXLOG_MARK_ERROR "Failed to delete the old update file '%S'.", UPD_APPLYING);
+    }
+    if (!MoveFileExW(UPD_JAR, UPD_APPLYING, MOVEFILE_REPLACE_EXISTING)) {
+        apxLogWrite(APXLOG_MARK_SYSERR);
+        apxLogWrite(APXLOG_MARK_ERROR "Failed to rename '%S' to '%S', update skipped.", UPD_JAR, UPD_APPLYING);
+        return 1;
+    }
+
+    szCmd[0] = L'\0';
+    lstrlcatW(szCmd, SIZ_HUGLEN, L"\"");
+    lstrlcatW(szCmd, SIZ_HUGLEN, szJava);
+    lstrlcatW(szCmd, SIZ_HUGLEN, L"\" -jar ");
+    lstrlcatW(szCmd, SIZ_HUGLEN, UPD_APPLYING);
+    apxLogWrite(APXLOG_MARK_INFO "Applying update: %S", szCmd);
+
+    AplZeroMemory(&si, sizeof(si));
+    AplZeroMemory(&pi, sizeof(pi));
+    si.cb = sizeof(si);
+    if (!CreateProcessW(szJava, szCmd, NULL, NULL, FALSE,
+                        CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+                        NULL, NULL, &si, &pi)) {
+        apxLogWrite(APXLOG_MARK_SYSERR);
+        apxLogWrite(APXLOG_MARK_ERROR "Failed to start the update.");
+        rv = 1;
+    }
+    else {
+        /* Keep the SCM informed, an update may take longer than the start wait hint */
+        do {
+            if (_service_mode)
+                reportServiceStatus(SERVICE_START_PENDING, NO_ERROR, 30000);
+            dwWait = WaitForSingleObject(pi.hProcess, 10000);
+        } while (dwWait == WAIT_TIMEOUT);
+        if (!GetExitCodeProcess(pi.hProcess, &dwExit))
+            dwExit = (DWORD)-1;
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        if (dwExit == 0)
+            apxLogWrite(APXLOG_MARK_INFO "Update finished.");
+        else
+            apxLogWrite(APXLOG_MARK_WARN "Update finished with exit code %d, see update.log.", dwExit);
+        rv = dwExit == 0 ? 0 : 1;
+    }
+    if (!DeleteFileW(UPD_APPLYING)) {
+        apxLogWrite(APXLOG_MARK_SYSERR);
+        apxLogWrite(APXLOG_MARK_ERROR "Failed to delete the update file '%S'.", UPD_APPLYING);
+        rv = 1;
+    }
+    return rv;
 }
 
 /* Executed when the service receives start event. */
@@ -1566,7 +1663,7 @@ static DWORD serviceStart()
             /* If the Working path is specified change the current directory */
             SetCurrentDirectoryW(SO_STARTPATH);
         }
-		processUpdate();
+        processUpdate();
 
         if (IS_VALID_STRING(SO_LIBPATH)) {
             /* Add LibraryPath to the PATH */

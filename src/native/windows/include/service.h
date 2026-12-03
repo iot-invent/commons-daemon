@@ -45,6 +45,9 @@ BOOL        apxServiceSetOptions(APXHANDLE hService, LPCWSTR lpDependencies,
                                  DWORD dwServiceType, DWORD dwStartType,
                                  BOOL bDelayedStart, DWORD dwErrorControl);
 
+/* IoT Invent: restart the service dwRestartDelay ms after a failure, 0 = no recovery */
+BOOL        apxServiceSetRestartDelay(APXHANDLE hService, DWORD dwRestartDelay);
+
 BOOL        apxServiceControl(APXHANDLE hService, DWORD dwControl, UINT uMsg,
                               LPAPXFNCALLBACK fnControlCallback,
                               LPVOID lpCbData);
