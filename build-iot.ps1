@@ -8,7 +8,7 @@
 #   .\build-iot.ps1 -Clean
 #   .\build-iot.ps1 -NoInstall      # fail instead of installing missing tools
 #
-# Output: dist\<arch>\prunsrv.exe, dist\<arch>\prunmgr.exe
+# Output: dist\<arch>\prunsrv.exe, dist\<arch>\prunmgr.exe, log in build-iot.log
 
 [CmdletBinding()]
 param(
@@ -71,9 +71,6 @@ function Install-BuildTools {
         $p = $null
     }
     if ($p -and $p.ExitCode -notin 0, 3010) { throw "Visual Studio installer failed with exit code $($p.ExitCode)." }
-    $vs = Find-VsInstallation
-    if (-not $vs) { throw 'The C++ build tools are still missing after the installation.' }
-    return $vs
 }
 
 function Find-JavaHome {
@@ -96,21 +93,34 @@ function Install-Jdk {
     Write-Host "Installing $jdkId ..."
     winget install --id $jdkId --exact --source winget --accept-package-agreements --accept-source-agreements --silent | Out-Host
     if ($LASTEXITCODE -ne 0) { Write-Warning "winget exited with code $LASTEXITCODE." }
-    $jdk = Find-JavaHome
-    if (-not $jdk) { throw 'No JDK found after the installation.' }
-    return $jdk
 }
+
+# --- log ---------------------------------------------------------------------
+
+$log = Join-Path $root 'build-iot.log'
+Start-Transcript -Path $log -Force | Out-Null
+try {
 
 # --- tools -------------------------------------------------------------------
 
+# The install functions return nothing: the paths are looked up again afterwards, so no
+# installer output can end up in them.
 $vsPath = Find-VsInstallation
-if (-not $vsPath) { $vsPath = Install-BuildTools }
+if (-not $vsPath) {
+    Install-BuildTools | Out-Host
+    $vsPath = Find-VsInstallation
+    if (-not $vsPath) { throw 'The C++ build tools are still missing after the installation.' }
+}
 $vsDevCmd = Join-Path $vsPath 'Common7\Tools\VsDevCmd.bat'
 if (-not (Test-Path $vsDevCmd)) { throw "VsDevCmd.bat not found under $vsPath." }
 Write-Host "Visual Studio: $vsPath"
 
 $javaHome = Find-JavaHome
-if (-not $javaHome) { $javaHome = Install-Jdk }
+if (-not $javaHome) {
+    Install-Jdk | Out-Host
+    $javaHome = Find-JavaHome
+    if (-not $javaHome) { throw 'No JDK found after the installation.' }
+}
 Write-Host "JAVA_HOME:     $javaHome"
 
 # --- build -------------------------------------------------------------------
@@ -126,8 +136,9 @@ foreach ($app in 'prunsrv', 'prunmgr') {
     Write-Host "`n=== $app ($Arch, $target) ==="
     $cmd = "call `"$vsDevCmd`" -no_logo -arch=$vsArch -host_arch=$hostArch && " +
            "cd /d `"$dir`" && " +
-           "nmake /nologo BUILD_CPU=$Arch JAVA_HOME=`"$javaHome`" PREFIX=`"$dist`" $target"
-    & cmd.exe /d /c $cmd
+           "nmake /nologo BUILD_CPU=$Arch JAVA_HOME=`"$javaHome`" PREFIX=`"$dist`" $target 2>&1"
+    # Through Out-Host so the transcript records the compiler output.
+    & cmd.exe /d /c $cmd | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "nmake for $app failed with exit code $LASTEXITCODE." }
 }
 
@@ -146,4 +157,9 @@ Write-Host "`nResult in $dist"
 Get-ChildItem -Path $dist -Filter '*.exe' | ForEach-Object {
     $hash = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant()
     '{0}  {1}' -f $hash, $_.Name
+}
+
+} finally {
+    Stop-Transcript | Out-Null
+    Write-Host "Log: $log"
 }

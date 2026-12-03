@@ -43,4 +43,5 @@ On Windows, from the repository root:
 
 The script installs missing tools with winget (Visual Studio Build Tools with the C++
 workload, Temurin JDK for `jni.h`) and writes `dist\<arch>\prunsrv.exe` and `prunmgr.exe`
-with their SHA-256. `-NoInstall` fails instead of installing.
+with their SHA-256, the whole output goes to `build-iot.log`. `-NoInstall` fails instead of
+installing.

@@ -30,3 +30,4 @@ nbactions.xml
 /src/native/unix/tests/test_home
 /src/native/unix/tests/test_home.dSYM/
 /dist/
+/build-iot.log
