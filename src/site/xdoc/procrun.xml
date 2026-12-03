@@ -552,7 +552,9 @@ will add the new value(s) to any existing value(s).
         in the StartPath is renamed to <code>update.applying.jar</code>, run with
         <code>&lt;JavaHome&gt;\bin\java.exe -jar update.applying.jar</code> and
         deleted. The Java home comes from <code>--JavaHome</code>, else from
-        <code>--Jvm</code>, else from the registry.</td>
+        <code>--Jvm</code>, else from the registry. After that, a file
+        <code>runonce.bat</code> in the StartPath is run once the same way, with
+        <code>cmd.exe /d /c runonce.applying.bat</code>.</td>
     </tr>
     <tr>
     <td>--LogPath</td>

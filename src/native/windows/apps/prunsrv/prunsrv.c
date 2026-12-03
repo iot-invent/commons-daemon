@@ -76,6 +76,9 @@ static LPCWSTR  STYPE_INTERACTIVE = L"interactive";
 /* IoT Invent: program update, see processUpdate() */
 static LPCWSTR  UPD_JAR           = L"update.jar";
 static LPCWSTR  UPD_APPLYING      = L"update.applying.jar";
+/* IoT Invent: one-time script, see processRunOnce() */
+static LPCWSTR  RUNONCE_BAT       = L"runonce.bat";
+static LPCWSTR  RUNONCE_APPLYING  = L"runonce.applying.bat";
 
 static LPWSTR       _service_name = NULL;
 /* Allowed procrun commands */
@@ -1557,9 +1560,14 @@ static BOOL findUpdateJava(LPWSTR szJava, DWORD cchJava)
     return GetFileAttributesW(szJava) != INVALID_FILE_ATTRIBUTES;
 }
 
-static DWORD processUpdate(void)
+/*
+ * Run a pending file once: rename szFile to szApplying, run szCmd (which names
+ * szApplying) and delete szApplying. The rename comes first, so a file that
+ * cannot be deleted is never run twice. szWhat names the step in the log.
+ */
+static DWORD runPendingFile(LPCWSTR szFile, LPCWSTR szApplying,
+                            LPCWSTR szApp, LPCWSTR szCmdLine, LPCSTR szWhat)
 {
-    WCHAR               szJava[SIZ_PATHLEN];
     WCHAR               szCmd[SIZ_HUGLEN];
     STARTUPINFOW        si;
     PROCESS_INFORMATION pi;
@@ -1567,44 +1575,33 @@ static DWORD processUpdate(void)
     DWORD               dwExit = 0;
     DWORD               rv     = 0;
 
-    if (GetFileAttributesW(UPD_JAR) == INVALID_FILE_ATTRIBUTES) {
-        apxLogWrite(APXLOG_MARK_DEBUG "No update available.");
-        return 0;
-    }
-    if (!findUpdateJava(szJava, SIZ_PATHLEN)) {
-        apxLogWrite(APXLOG_MARK_ERROR "Update '%S' found, but no java.exe. Set --JavaHome or --Jvm.", UPD_JAR);
-        return 1;
-    }
-    /* A leftover of an interrupted update is replaced by the new package */
-    if (GetFileAttributesW(UPD_APPLYING) != INVALID_FILE_ATTRIBUTES && !DeleteFileW(UPD_APPLYING)) {
+    /* A leftover of an interrupted run is replaced by the new file */
+    if (GetFileAttributesW(szApplying) != INVALID_FILE_ATTRIBUTES && !DeleteFileW(szApplying)) {
         apxLogWrite(APXLOG_MARK_SYSERR);
-        apxLogWrite(APXLOG_MARK_ERROR "Failed to delete the old update file '%S'.", UPD_APPLYING);
+        apxLogWrite(APXLOG_MARK_ERROR "Failed to delete the old file '%S'.", szApplying);
     }
-    if (!MoveFileExW(UPD_JAR, UPD_APPLYING, MOVEFILE_REPLACE_EXISTING)) {
+    if (!MoveFileExW(szFile, szApplying, MOVEFILE_REPLACE_EXISTING)) {
         apxLogWrite(APXLOG_MARK_SYSERR);
-        apxLogWrite(APXLOG_MARK_ERROR "Failed to rename '%S' to '%S', update skipped.", UPD_JAR, UPD_APPLYING);
+        apxLogWrite(APXLOG_MARK_ERROR "Failed to rename '%S' to '%S', %s skipped.", szFile, szApplying, szWhat);
         return 1;
     }
 
-    szCmd[0] = L'\0';
-    lstrlcatW(szCmd, SIZ_HUGLEN, L"\"");
-    lstrlcatW(szCmd, SIZ_HUGLEN, szJava);
-    lstrlcatW(szCmd, SIZ_HUGLEN, L"\" -jar ");
-    lstrlcatW(szCmd, SIZ_HUGLEN, UPD_APPLYING);
-    apxLogWrite(APXLOG_MARK_INFO "Applying update: %S", szCmd);
+    /* CreateProcessW may modify the command line, so it gets a copy */
+    lstrlcpyW(szCmd, SIZ_HUGLEN, szCmdLine);
+    apxLogWrite(APXLOG_MARK_INFO "Running %s: %S", szWhat, szCmd);
 
     AplZeroMemory(&si, sizeof(si));
     AplZeroMemory(&pi, sizeof(pi));
     si.cb = sizeof(si);
-    if (!CreateProcessW(szJava, szCmd, NULL, NULL, FALSE,
+    if (!CreateProcessW(szApp, szCmd, NULL, NULL, FALSE,
                         CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
                         NULL, NULL, &si, &pi)) {
         apxLogWrite(APXLOG_MARK_SYSERR);
-        apxLogWrite(APXLOG_MARK_ERROR "Failed to start the update.");
+        apxLogWrite(APXLOG_MARK_ERROR "Failed to start the %s.", szWhat);
         rv = 1;
     }
     else {
-        /* Keep the SCM informed, an update may take longer than the start wait hint */
+        /* Keep the SCM informed, the step may take longer than the start wait hint */
         do {
             if (_service_mode)
                 reportServiceStatus(SERVICE_START_PENDING, NO_ERROR, 30000);
@@ -1615,17 +1612,68 @@ static DWORD processUpdate(void)
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
         if (dwExit == 0)
-            apxLogWrite(APXLOG_MARK_INFO "Update finished.");
+            apxLogWrite(APXLOG_MARK_INFO "The %s finished.", szWhat);
         else
-            apxLogWrite(APXLOG_MARK_WARN "Update finished with exit code %d, see update.log.", dwExit);
+            apxLogWrite(APXLOG_MARK_WARN "The %s finished with exit code %d.", szWhat, dwExit);
         rv = dwExit == 0 ? 0 : 1;
     }
-    if (!DeleteFileW(UPD_APPLYING)) {
+    if (!DeleteFileW(szApplying)) {
         apxLogWrite(APXLOG_MARK_SYSERR);
-        apxLogWrite(APXLOG_MARK_ERROR "Failed to delete the update file '%S'.", UPD_APPLYING);
+        apxLogWrite(APXLOG_MARK_ERROR "Failed to delete '%S'.", szApplying);
         rv = 1;
     }
     return rv;
+}
+
+static DWORD processUpdate(void)
+{
+    WCHAR szJava[SIZ_PATHLEN];
+    WCHAR szCmd[SIZ_HUGLEN];
+
+    if (GetFileAttributesW(UPD_JAR) == INVALID_FILE_ATTRIBUTES) {
+        apxLogWrite(APXLOG_MARK_DEBUG "No update available.");
+        return 0;
+    }
+    if (!findUpdateJava(szJava, SIZ_PATHLEN)) {
+        apxLogWrite(APXLOG_MARK_ERROR "Update '%S' found, but no java.exe. Set --JavaHome or --Jvm.", UPD_JAR);
+        return 1;
+    }
+    szCmd[0] = L'\0';
+    lstrlcatW(szCmd, SIZ_HUGLEN, L"\"");
+    lstrlcatW(szCmd, SIZ_HUGLEN, szJava);
+    lstrlcatW(szCmd, SIZ_HUGLEN, L"\" -jar ");
+    lstrlcatW(szCmd, SIZ_HUGLEN, UPD_APPLYING);
+    return runPendingFile(UPD_JAR, UPD_APPLYING, szJava, szCmd, "update (see update.log)");
+}
+
+/*
+ * IoT Invent: run a one-time script before the JVM is created.
+ *
+ * A runonce.bat in the StartPath is renamed to runonce.applying.bat, run with
+ * "cmd.exe /d /c" and deleted, after a pending update. It replaces the
+ * runonce.sh of the Unix start scripts. The exit code is logged only.
+ */
+static DWORD processRunOnce(void)
+{
+    WCHAR szShell[SIZ_PATHLEN];
+    WCHAR szCmd[SIZ_HUGLEN];
+    UINT  len;
+
+    if (GetFileAttributesW(RUNONCE_BAT) == INVALID_FILE_ATTRIBUTES)
+        return 0;
+    len = GetSystemDirectoryW(szShell, SIZ_PATHLEN);
+    if (len == 0 || len >= SIZ_PATHLEN - 10) {
+        apxLogWrite(APXLOG_MARK_SYSERR);
+        apxLogWrite(APXLOG_MARK_ERROR "'%S' found, but no system directory for cmd.exe.", RUNONCE_BAT);
+        return 1;
+    }
+    lstrlcatW(szShell, SIZ_PATHLEN, L"\\cmd.exe");
+    szCmd[0] = L'\0';
+    lstrlcatW(szCmd, SIZ_HUGLEN, L"\"");
+    lstrlcatW(szCmd, SIZ_HUGLEN, szShell);
+    lstrlcatW(szCmd, SIZ_HUGLEN, L"\" /d /c ");
+    lstrlcatW(szCmd, SIZ_HUGLEN, RUNONCE_APPLYING);
+    return runPendingFile(RUNONCE_BAT, RUNONCE_APPLYING, szShell, szCmd, "one-time script");
 }
 
 /* Executed when the service receives start event. */
@@ -1664,6 +1712,7 @@ static DWORD serviceStart()
             SetCurrentDirectoryW(SO_STARTPATH);
         }
         processUpdate();
+        processRunOnce();
 
         if (IS_VALID_STRING(SO_LIBPATH)) {
             /* Add LibraryPath to the PATH */

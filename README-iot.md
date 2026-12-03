@@ -24,6 +24,9 @@ All in `src/native/windows`, marked with `IoT Invent` in the source.
   `update.applying.jar`, run with `<JavaHome>\bin\java.exe -jar update.applying.jar` and
   deleted. The application's jars are not locked at this point, so the package can replace
   them.
+- **One-time script** (`processRunOnce()` in `apps/prunsrv/prunsrv.c`): after the update, a
+  `runonce.bat` in the StartPath is renamed to `runonce.applying.bat`, run with
+  `cmd.exe /d /c` under the service account and deleted. Exit code is logged only.
 - **`--RestartDelay <ms>`** (`apxServiceSetRestartDelay()` in `src/service.c`): `//IS//` and
   `//US//` set the recovery actions of the service, restart after `<ms>` on a failure or a
   non-zero exit code. procrun does not report `SERVICE_STOPPED` when the JVM exits with a
