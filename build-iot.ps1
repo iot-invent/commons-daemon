@@ -68,7 +68,9 @@ function Install-BuildTools {
     if ($existing) {
         # Build Tools are there, only the workload is missing: modify the installation.
         $installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\setup.exe'
-        $setupArgs = "modify --installPath `"$existing`" $add --quiet --wait --norestart"
+        # No --wait: only the vs_*.exe bootstrapper knows it, setup.exe fails with 87.
+        # Start-Process -Wait waits for setup.exe instead.
+        $setupArgs = "modify --installPath `"$existing`" $add --quiet --norestart"
         $p = Start-Process -FilePath $installer -ArgumentList $setupArgs -Wait -PassThru -Verb RunAs
     } else {
         # Out-Host: winget's output must not become part of the function's return value.
@@ -108,6 +110,23 @@ $log = Join-Path $root 'build-iot.log'
 Start-Transcript -Path $log -Force | Out-Null
 try {
 
+# --- clean -------------------------------------------------------------------
+
+# Removes the work directories of nmake (WIN*_RELEASE, WIN*_DEBUG) and dist, without
+# the build tools, so it never installs anything.
+if ($Clean) {
+    foreach ($app in 'prunsrv', 'prunmgr') {
+        Get-ChildItem -Path (Join-Path $root "src\native\windows\apps\$app") -Directory -Filter 'WIN*_*' |
+            ForEach-Object { Remove-Item -Recurse -Force $_.FullName; Write-Host "Removed $($_.FullName)" }
+    }
+    foreach ($a in $Arch) {
+        $dist = Join-Path $root "dist\$a"
+        if (Test-Path $dist) { Remove-Item -Recurse -Force $dist; Write-Host "Removed $dist" }
+    }
+    Write-Host 'Cleaned.'
+    return
+}
+
 # --- tools -------------------------------------------------------------------
 
 # The install functions return nothing: the paths are looked up again afterwards, so no
@@ -133,7 +152,7 @@ Write-Host "JAVA_HOME:     $javaHome"
 # --- build -------------------------------------------------------------------
 
 $hostArch = if ([Environment]::Is64BitOperatingSystem) { 'amd64' } else { 'x86' }
-$target = if ($Clean) { 'clean' } else { 'install' }
+$target = 'install'
 
 foreach ($a in $Arch) {
     $vsArch = @{ x64 = 'amd64'; x86 = 'x86'; arm64 = 'arm64' }[$a]
@@ -151,19 +170,10 @@ foreach ($a in $Arch) {
         if ($LASTEXITCODE -ne 0) { throw "nmake for $app ($a) failed with exit code $LASTEXITCODE." }
     }
 
-    if ($Clean) {
-        Remove-Item -Recurse -Force $dist -ErrorAction SilentlyContinue
-        continue
-    }
     # nmake install puts x64/arm64 binaries into a sub directory (amd64, arm64); flatten it.
     Get-ChildItem -Path $dist -Recurse -Include 'prunsrv.exe', 'prunmgr.exe' |
         Where-Object { $_.DirectoryName -ne $dist } |
         ForEach-Object { Move-Item -Force $_.FullName (Join-Path $dist $_.Name) }
-}
-
-if ($Clean) {
-    Write-Host 'Cleaned.'
-    return
 }
 
 Write-Host "`nResult"
