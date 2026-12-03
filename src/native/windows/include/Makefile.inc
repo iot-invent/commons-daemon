@@ -42,7 +42,7 @@
 #           EXTRA_LIBS      Added to the common LIBS
 #           EXTRA_LFLAGS    Added to the common LFLAGS
 #           EXTRA_RCFLAGS   Added to the common RCFLAGS
-#           STATIC_CRT      Enables a hybrid CRT technique
+#           NO_STATIC_CRT   Disables the static hybrid CRT build strategy
 #
 # Compiler tools environment variables:
 #                 CC        C compiler  (defaults to cl.exe)
@@ -103,6 +103,9 @@ CPU=X86
 !IF "$(BUILD_CPU)" == "AMD64" || "$(BUILD_CPU)" == "amd64" || "$(BUILD_CPU)" == "x86_64" || "$(BUILD_CPU)" == "x64"
 CPU=X64
 !ENDIF
+!IF "$(BUILD_CPU)" == "ARM64" || "$(BUILD_CPU)" == "arm64"
+CPU=ARM64
+!ENDIF
 # did we manage to set CPU?
 !IF !DEFINED(CPU) || "$(CPU)" == ""
 !ERROR Unexpected value of BUILD_CPU: $(BUILD_CPU) or PROCESSOR_ARCHITECTURE=$(PROCESSOR_ARCHITECTURE) or PROCESSOR_ARCHITEW6432=$(PROCESSOR_ARCHITEW6432).
@@ -111,7 +114,9 @@ CPU=X64
 
 !IF "$(CPU)" != "X86"
 !IF "$(CPU)" != "X64"
-!ERROR Must specify CPU environment variable (X86, X64) $(CPU)
+!IF "$(CPU)" != "ARM64"
+!ERROR Must specify CPU environment variable (X86, X64, ARM64) $(CPU)
+!ENDIF
 !ENDIF
 !ENDIF
 
@@ -173,6 +178,10 @@ MACHINE_LC=i386
 CPU_CFLAGS = -D_AMD64_=1 -DWIN64 -D_WIN64
 MACHINE=AMD64
 MACHINE_LC=amd64
+!ELSEIF "$(CPU)" == "ARM64"
+CPU_CFLAGS = -D_ARM64_=1 -DWIN64 -D_WIN64
+MACHINE=ARM64
+MACHINE_LC=arm64
 !ENDIF
 
 !IF "$(BUILD)" == "RELEASE"
@@ -185,7 +194,7 @@ OPT_CFLAGS = -O2 -Ob2 -Zi -DNDEBUG -guard:cf
 OPT_CFLAGS = -Od -Zi -DDEBUG -D_DEBUG
 !ENDIF
 
-!IF DEFINED(STATIC_CRT)
+!IF !DEFINED(NO_STATIC_CRT)
 CRT_CFLAGS = -D_MT -MT
 !ELSE
 CRT_CFLAGS = -D_MT -MD
@@ -228,7 +237,7 @@ COMMON_LFLAGS = /NOLOGO
 OPT_LFLAGS = /INCREMENTAL:NO /DEBUG
 !IF "$(BUILD)" == "RELEASE"
 OPT_LFLAGS = $(OPT_LFLAGS) /OPT:REF /guard:cf
-!IF DEFINED(STATIC_CRT) && "$(STATIC_CRT)" == "Hybrid"
+!IF !DEFINED(NO_STATIC_CRT)
 OPT_LFLAGS = $(OPT_LFLAGS) /NODEFAULTLIB:libucrt.lib /DEFAULTLIB:ucrt.lib
 !ENDIF
 !ENDIF
@@ -290,7 +299,7 @@ JAVA_INCLUDES=-I "$(JAVA_HOME)\include" -I "$(JAVA_HOME)\include\win32"
 !IF "$(CPU)" == "X86"
 ML = ml.exe
 AFLAGS = /coff /Zi /c
-!ELSEIF "$(CPU)" == "X64"
+!ELSEIF "$(CPU)" == "X64" || "$(CPU)" == "ARM64"
 ML = ml64.exe
 AFLAGS = /Zi /c
 !ENDIF

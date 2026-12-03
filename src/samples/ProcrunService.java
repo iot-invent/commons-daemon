@@ -71,7 +71,7 @@ public class ProcrunService implements Runnable {
      *
      * @param args array of string arguments, may be empty
      * @param argnum which argument to extract
-     * @return the argument or null
+     * @return The argument or null
      */
     private static String getArg(String[] args, int argnum){
         if (args.length > argnum) {
@@ -146,7 +146,7 @@ public class ProcrunService implements Runnable {
      * by the start service, and a deleted by the stop service.
      *
      * @param args [start [pause time] | stop]
-     * @throws IOException if there are problems creating or deleting the temporary file
+     * @throws IOException Thrown if there are problems creating or deleting the temporary file
      */
     public static void main(String[] args) throws IOException {
         final int argc = args.length;

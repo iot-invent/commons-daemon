@@ -40,17 +40,61 @@
     <title>Apache Commons Daemon Release Notes</title>
   </properties>
   <body>
-    <release version="1.5.0" date="YYYY-MM-DD" description="This is a maintenance release. Java 8 or later is required.">
+    <release version="1.6.2" date="YYYY-MM-DD" description="Bug fix release">
+      <!-- FIX -->
+      <action type="fix" dev="ggregory" due-to="Gary Gregory">Fix native build with C23 boolean keywords (#319).</action>
+      <action type="fix" dev="ggregory" due-to="Gary Gregory, xzhiyouu">jsvc. Prevent a heap buffer overflow when parsing jvm.cfg by rejecting configurations with more than 255 resolvable JVM definitions.</action>
+      <action type="fix" dev="ggregory" due-to="Aryan Ganjoo, Gary Gregory" issue="DAEMON-479">Make jsvc -check accept wrapped @ClassName services that DaemonLoader.load() supports.</action>
+      <!-- ADD -->
+      <action type="add" dev="ggregory" due-to="Mohd Irshad, Gary Gregory">Add unit test for DaemonInitException.getMessageWithCause (#318).</action>
+      <!-- UPDATE -->
+      <action type="update" dev="ggregory" due-to="Gary Gregory">Bump org.apache.commons:commons-parent from 101 to 107.</action>
+    </release>
+    <release version="1.6.1" date="2026-06-03" description="Bug fix release">
+      <!-- FIX -->
+      <action type="fix" dev="markt" due-to="Michael Osipov">jsvc. Correct a packaging error in the 1.6.0 native source tarball for *nix systems.</action>
+      <!-- UPDATE -->
+      <action type="update" dev="ggregory" due-to="Gary Gregory">Bump org.apache.commons:commons-parent from 100 to 100.</action>
+    </release>
+    <release version="1.6.0" date="2026-05-29" description="This is a maintenance release. Adds support for Windows on ARM64.">
+      <!-- FIX -->
+      <action type="fix" dev="markt" due-to="Alex Dupre, Michael Osipov">jsvc. Fix a regression in 1.5.1 that exposed long standing bugs around the locking and unlocking of pid files. Also fix the locking/unlocking bugs.</action>
+      <action type="fix" dev="ggregory" issue="DAEMON-477" due-to="Alexander Pinčuk, Gary Gregory, Mark Thomas">Detaches from console when the service stops #307.</action>
+      <!-- ADD -->
+      <action type="add" dev="michaelo">
+        jsvc. Use FreeBSD's setproctitle(3) to pass -procname similar to daemon(8).
+      </action>
+      <action type="add" dev="markt" issue="DAEMON-462" due-to="Wolfgang Glas">
+        procrun. Add ARM64 support for Windows binaries.
+      </action>
+      <!-- UPDATE -->
+      <action type="update" dev="ggregory" due-to="Gary Gregory">Bump org.apache.commons:commons-parent from 93 to 99.</action>
+      <action type="update" dev="michaelo">jsvc. Consistently use strerror(3) for log output.</action>
+    </release>
+    <release version="1.5.1" date="2025-12-16" description="Bug fix release">
+      <!-- FIX -->
+      <action type="fix" dev="markt">jsvc. Fix compilation warnings.</action>
+      <!-- ADD -->
+      <action type="add" dev="markt">Procun. Build binaries for Windows using the static hybrid CRT strategy by default.</action>
+      <!-- UPDATE -->
+    </release>
+    <release version="1.5.0" date="2025-11-26" description="This is a maintenance release. Java 8 or later is required.">
       <!-- FIX -->
       <action type="fix" dev="ggregory" due-to="Gary Gregory">Remove -nouses directive from maven-bundle-plugin. OSGi package imports now state 'uses' definitions for package imports, this doesn't affect JPMS (from org.apache.commons:commons-parent:80).</action>
       <action type="fix" dev="michaelo">Document --enable-preview</action>
       <action type="fix" dev="michaelo">Fix first appearance of --enable-native-access</action>
-      <action type="fix" issue="DAEMON-468" dev="ggregory" due-to="Jean-Frederic Clere, Mark Thomas, Sebb, Gary Gregory">Fix timeout handling in procrun #238.</action> 
+      <action type="fix" issue="DAEMON-398" dev="jfclere">Procrun. Fix redirection issues on some OS versions by using recommended method to redirect stdout and stderr</action>
+      <action type="fix" issue="DAEMON-439" dev="markt">Procrun. Fix updating of startup mode to 'Automatic (delayed)' being incorrectly processed as an update to 'Manual'</action>
+      <action type="fix" issue="DAEMON-468" dev="ggregory" due-to="Jean-Frederic Clere, Mark Thomas, Sebb, Gary Gregory">Procrun. Fix timeout handling #238.</action>
+      <action type="fix" issue="DAEMON-472" dev="markt">Procrun. Replace RTF version of license header with plain text version of full license in about box for monitor application.</action>
+      <action type="fix" issue="DAEMON-475" dev="markt">Procrun. Service should be marked as stopped if the service worker crashes.</action>
       <!-- ADD -->
       <action type="add" dev="michaelo" issue="DAEMON-471">Add support for --enable-native-access Java startup option in jsvc.</action>
       <action type="add" dev="ggregory" due-to="Jean-Frederic Clere, Gary Gregory, Mark Thomas">Add tests for prunsrv on Windows #260.</action>
+      <action type="add" dev="ggregory" due-to="Gary Gregory">Add Java API compatibility report to the site (JApiCmp).</action>
       <!-- UPDATE -->
-      <action type="update" dev="ggregory" due-to="Gary Gregory, Dependabot">Bump org.apache.commons:commons-parent from 78 to 89 #253, #255, #287.</action>
+      <action type="update" dev="ggregory" due-to="Gary Gregory, Dependabot">Bump org.apache.commons:commons-parent from 78 to 91 #253, #255, #287.</action>
+      <action type="update" dev="markt">Update to use new ASF logo</action>
     </release>
     <release version="1.4.1" date="2025-01-13" description="Bug fix release">
       <!-- FIX -->
@@ -476,7 +520,7 @@
       </action>
       <action issue="DAEMON-391" type="fix" dev="markt" due-to="Thorsten Schöning">
         Procrun. Correct the level name used in the GUI for WARN so that changes
-        made via the GUI are recognised. Order the log levels in the drop-down
+        made via the GUI are recognized. Order the log levels in the drop-down
         from ERROR to DEBUG.
       </action>
       <action issue="DAEMON-393" type="fix" dev="ggregory" due-to="Daniel Hofmann">

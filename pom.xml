@@ -22,12 +22,12 @@
   <parent>
     <groupId>org.apache.commons</groupId>
     <artifactId>commons-parent</artifactId>
-    <version>89</version>
+    <version>107</version>
   </parent>
   <modelVersion>4.0.0</modelVersion>
   <groupId>commons-daemon</groupId>
   <artifactId>commons-daemon</artifactId>
-  <version>1.5.0-SNAPSHOT</version>
+  <version>1.6.2-SNAPSHOT</version>
   <name>Apache Commons Daemon</name>
   <!-- Daemon started in Commons in 2002 with an import of code from Tomcat,
        which is why the NOTICE file has an earlier date than the inceptionYear -->
@@ -41,7 +41,6 @@
   <url>https://commons.apache.org/proper/commons-daemon/</url>
 
   <issueManagement>
-    <system>jira</system>
     <url>https://issues.apache.org/jira/browse/DAEMON</url>
   </issueManagement>
 
@@ -135,12 +134,12 @@
     <maven.compiler.target>${commons.daemon.javaversion}</maven.compiler.target>
     <commons.componentid>daemon</commons.componentid>
     <commons.module.name>org.apache.commons.daemon</commons.module.name>
-    <commons.release.version>1.5.0</commons.release.version>
+    <commons.release.version>1.6.2</commons.release.version>
     <commons.rc.version>RC1</commons.rc.version>
-    <commons.bc.version>1.4.1</commons.bc.version>
+    <commons.bc.version>1.6.1</commons.bc.version>
     <commons.jira.id>DAEMON</commons.jira.id>
     <commons.jira.pid>12310468</commons.jira.pid>
-    <project.build.outputTimestamp>2025-01-06T00:00:00Z</project.build.outputTimestamp>
+    <project.build.outputTimestamp>2026-05-31T10:00:00Z</project.build.outputTimestamp>
     <commons.jacoco.haltOnFailure>true</commons.jacoco.haltOnFailure>
     <!-- JaCoCo: Don't make code coverage worse than: -->
     <commons.jacoco.haltOnFailure>true</commons.jacoco.haltOnFailure>
@@ -185,18 +184,23 @@
           <groupId>org.apache.rat</groupId>
           <artifactId>apache-rat-plugin</artifactId>
           <configuration>
-            <excludes>
+            <inputExcludes>
               <!-- Free Software (see header) -->
-              <exclude>src/native/unix/configure</exclude>
+              <inputExclude>src/native/unix/configure</inputExclude>
               <!-- GPL with applicable exception that allows ALv2 -->
-              <exclude>src/native/unix/support/config.guess</exclude>
-              <exclude>src/native/unix/support/config.sub</exclude>
+              <inputExclude>src/native/unix/support/config.guess</inputExclude>
+              <inputExclude>src/native/unix/support/config.sub</inputExclude>
               <!-- Files created by Configure -->
               <!-- Excluded from Git but may be present locally -->
-              <exclude>src/native/unix/config.nice</exclude>
-              <exclude>src/native/unix/config.status</exclude>
-              <exclude>src/native/unix/config.log</exclude>
-            </excludes>
+              <inputExclude>src/native/unix/config.nice</inputExclude>
+              <inputExclude>src/native/unix/config.status</inputExclude>
+              <inputExclude>src/native/unix/config.log</inputExclude>
+              <inputExclude>src/native/unix/tests/Makefile</inputExclude>
+              <inputExclude>src/native/unix/tests/test_home</inputExclude>
+              <inputExclude>src/native/unix/tests/test_home.dSYM/**</inputExclude>
+              <!-- autoconf cache - not included in release -->
+              <inputExclude>src/native/unix/autom4te.cache/**</inputExclude>
+            </inputExcludes>
           </configuration>
         </plugin>
         <plugin>

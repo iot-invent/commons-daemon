@@ -33,25 +33,23 @@ class ProcrunDaemon {
      */
     public static void server() {
         System.out.println("TestServ");
-        ServerSocket serverSocket = null;
-        try {
-            serverSocket = new ServerSocket(4444, 2);
+        try (ServerSocket serverSocket = new ServerSocket(4444, 2)) {
+            /* Wait for clients */
+            for (;;) {
+                Socket clientSocket = null;
+                try {
+                    clientSocket = serverSocket.accept();
+                    ProcessClient(clientSocket);
+                } catch (IOException e) {
+                    System.out.println("Accept or Client failed: 4444");
+                    System.exit(-1);
+                }
+            }
         } catch (IOException e) {
             System.out.println("Could not listen on port: 4444");
             System.exit(-1);
         }
 
-        /* Wait fo clients */
-        for (;;) {
-            Socket clientSocket = null;
-            try {
-                clientSocket = serverSocket.accept();
-                ProcessClient(clientSocket);
-            } catch (IOException e) {
-                System.out.println("Accept or Client failed: 4444");
-                System.exit(-1);
-            }
-        }
     }
 
     public static void ProcessClient(Socket clientSocket) {
@@ -72,7 +70,7 @@ class ProcrunDaemon {
                 } else if (buf[0] == '2') {
                     System.out.println("2");
                     try {
-                        Thread.currentThread().sleep(60000);
+                        Thread.sleep(60000);
                     } catch (Exception ex) {
                         System.out.println(ex);
                     }
@@ -116,9 +114,8 @@ class ProcrunDaemon {
         System.out.println(string);
         if (string.charAt(0) == '3' || string.charAt(0) == '4') {
             /* Wait 60 seconds in the client, then sends the command to the server */
-            Runtime runtime = Runtime.getRuntime();
             try {
-                Thread.currentThread().sleep(60000);
+                Thread.sleep(60000);
             } catch (Exception ex) {
                 System.out.println(ex);
             }
@@ -167,7 +164,7 @@ class ProcrunDaemon {
     }
 
     /* For the jvm mode */
-    private static volatile Thread thrd; // start and stop are called from different threads
+    private static volatile Thread thread; // start and stop are called from different threads
 
     public static void start(String[] argv) {
         try {
@@ -181,15 +178,16 @@ class ProcrunDaemon {
         } else {
             System.out.println("start no argv");
         }
-        thrd = new Thread() {
+        thread = new Thread() {
+            @Override
             public void run() {
                 server();
             }
         };
-        thrd.start();
-        while (thrd.isAlive()) {
+        thread.start();
+        while (thread.isAlive()) {
             try {
-                thrd.join();
+                thread.join();
             } catch (InterruptedException ie) {
                 System.out.println(ie);
             }
@@ -203,9 +201,8 @@ class ProcrunDaemon {
             String string = argv[0];
             if (string.charAt(0) == '3' || string.charAt(0) == '4') {
                 /* Wait 60 seconds in the stop */
-                Runtime runtime = Runtime.getRuntime();
                 try {
-                    Thread.currentThread().sleep(60000);
+                    Thread.sleep(60000);
                 } catch (Exception ex) {
                     System.out.println(ex);
                 }
@@ -214,9 +211,9 @@ class ProcrunDaemon {
             System.out.println("stop no argv");
         }
         /* just stop the thread! */
-        if (thrd != null) {
+        if (thread != null) {
             System.out.println("stop: interrupt Thread");
-            thrd.interrupt();
+            thread.interrupt();
         } else {
             System.out.println("stop: Oops no Thread");
         }

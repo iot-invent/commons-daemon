@@ -26,7 +26,7 @@ public class DaemonInitException extends Exception {
     /**
      * Constructs a new exception with the given message.
      *
-     * @param message the detail message accessible with {@link #getMessage()}.
+     * @param message The detail message accessible with {@link #getMessage()}.
      */
     public DaemonInitException(final String message) {
         super(message);
@@ -35,8 +35,8 @@ public class DaemonInitException extends Exception {
     /**
      * Constructs a new exception with the given detail and cause.
      *
-     * @param message the detail message accessible with {@link #getMessage()}.
-     * @param cause the cause accessible with {@link #getCause()}.
+     * @param message The detail message accessible with {@link #getMessage()}.
+     * @param cause The cause accessible with {@link #getCause()}.
      */
     public DaemonInitException(final String message, final Throwable cause) {
         super(message, cause);
@@ -45,11 +45,12 @@ public class DaemonInitException extends Exception {
     /**
      * Gets the message with the cause as a postfix.
      *
-     * @return the message with the cause as a postfix.
+     * @return The message with the cause as a postfix.
      */
     public String getMessageWithCause() {
         final Throwable cause = getCause();
-        return getMessage() + (cause == null ? "" : ": " + cause.getMessage());
+        final String message = String.valueOf(getMessage());
+        return cause == null ? message : message + ": " + cause.getMessage();
     }
 
 }

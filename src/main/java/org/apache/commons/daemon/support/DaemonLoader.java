@@ -71,10 +71,20 @@ public final class DaemonLoader
     }
 
     /**
-     * Checks whether the given class name can be instantiated with a zero-argument constructor.
+     * Checks whether a plain or wrapped class can be loaded and its daemon instance created.
      *
-     * @param className The class name.
-     * @return true if the given class name can be instantiated, false otherwise.
+     * <p>
+     * For a plain class name, loads the class and invokes its public zero-argument constructor.
+     * For a name prefixed with {@code @}, loads the application class and creates a {@link DaemonWrapper} instead of an application instance.
+     * </p>
+     *
+     * <p>
+     * This check does not invoke lifecycle methods or validate wrapper configuration, so success does not guarantee that the service can start.
+     * </p>
+     *
+     * @param className The class name, optionally prefixed with {@code @} to use {@link DaemonWrapper}.
+     * @return {@code true} if the class loads and the plain class or its wrapper can be instantiated; {@code false} otherwise, including for
+     *         {@code null} or an empty class name.
      */
     public static boolean check(final String className)
     {
@@ -89,7 +99,17 @@ public final class DaemonLoader
             }
 
             /* Find the required class */
-            final Class<?> c = cl.loadClass(className);
+            final Class<?> c;
+            if (className.charAt(0) == '@') {
+                /* Wrapped class, see load(): verify the real class can be
+                 * found and check the DaemonWrapper that will host it.
+                 */
+                cl.loadClass(className.substring(1));
+                c = DaemonWrapper.class;
+            }
+            else {
+                c = cl.loadClass(className);
+            }
 
             /* This should _never_ happen, but double-checking doesn't harm */
             if (c == null) {
@@ -326,7 +346,7 @@ public final class DaemonLoader
     private static native void failed(String message);
 
     /**
-     * A DaemonController that acts on the the global {@link DaemonLoader} state.
+     * A DaemonController that acts on the global {@link DaemonLoader} state.
      */
     public static class Controller
         implements DaemonController
@@ -443,7 +463,7 @@ public final class DaemonLoader
         /**
          * Sets the daemon controller.
          *
-         * @param controller the daemon controller.
+         * @param controller The daemon controller.
          */
         public void setController(final DaemonController controller)
         {

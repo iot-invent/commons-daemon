@@ -3,7 +3,7 @@ system you will need:
 
   An ANSI-C compliant compiler (GCC is good)
   Java 8 or later JDK
-  GNU Automake (when building from Git).
+  GNU Autotools (when building from Git).
 
 When building from Git you need to build the "configure" program with:
 
@@ -42,7 +42,7 @@ This will generate the file:  ./jsvc.
 It should be straightforward from here on. To check the allowed parameters
 for the jsvc binary simply do
 
-  ./native/jsvc -help
+  ./jsvc -help
 
 Note: On Linux the module capabilities should be loaded, when using -user root
 make sure you REALLY understand what capabilities does (for example for

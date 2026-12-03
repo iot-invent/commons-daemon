@@ -47,10 +47,12 @@ import java.text.ParseException;
  */
 public final class DaemonConfiguration
 {
+
     /**
      * Default configuration file name.
      */
     protected static final String DEFAULT_CONFIG        = "daemon.properties";
+
     /**
      * Property prefix
      */
@@ -170,6 +172,7 @@ public final class DaemonConfiguration
      * daemon.arg[1] = argument 2
      * daemon.arg[2] = argument 3
      * </pre>
+     *
      * @param name The name of the property array to get.
      * @throws ParseException if the property is wrongly formatted.
      * @return  Configuration property array including any expansion/replacement

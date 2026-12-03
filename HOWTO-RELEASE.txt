@@ -53,7 +53,6 @@ Before tagging:
  - /src/native/windows/apps/prunsrv/prunsrv.h   (version)
  - /src/native/windows/apps/prunsrv/prunsrv.rc  (version x2)
  - /src/samples/SimpleApplication.sh            (version)
- - /src/site/xdoc/binaries.xml                  (version)
 Only in tag:
  - /pom.xml                                     (remove -SNAPSHOT)
  - /src/native/unix/native/version.h            (JSVC_IS_DEV_VERSION 0)
@@ -90,11 +89,13 @@ sh support/buildconf.sh
 Native build
 ------------
 
-Build and sign the Windows binaries.
+Build and sign the Windows binaries. See src/native/windows/README.txt
 Place the signed Windows binaries in:
 target/prunsrv.exe
 target/prunmgr.exe
 target/amd64/prunsrv.exe
+target/arm64/prunsrv.exe
+target/arm64/prunmgr.exe
 
 Note: `nmake -f Makefile install` will place these files in the correct
       locations but they will be unsigned

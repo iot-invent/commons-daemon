@@ -433,7 +433,7 @@ static void printVersion(void)
 {
     fwprintf(stderr, L"Apache Commons Daemon Service Runner version %S/Win%d (%S)\n",
             PRG_VERSION, PRG_BITS, __DATE__);
-    fwprintf(stderr, L"Copyright (c) 2000-2025 The Apache Software Foundation.\n\n"
+    fwprintf(stderr, L"Copyright (c) 2000-2026 The Apache Software Foundation.\n\n"
                      L"For bug reporting instructions, please see:\n"
                      L"<URL:https://issues.apache.org/jira/browse/DAEMON>.");
 }
@@ -1127,7 +1127,7 @@ static BOOL docmdUpdateService(LPAPXCMDLINE lpCmdline)
         /* Update the --Startup mode */
         if (ST_STARTUP & APXCMDOPT_FOUND) {
             if (!lstrcmpiW(SO_STARTUP, PRSRV_DELAYED)) {
-                dwStart = SERVICE_DEMAND_START;
+                dwStart = SERVICE_AUTO_START;
                 bDelayedStart = TRUE;
             }
             else if (!lstrcmpiW(SO_STARTUP, PRSRV_AUTO))
@@ -1969,23 +1969,32 @@ void WINAPI serviceMain(DWORD argc, LPTSTR *argv)
                 DWORD count = 0;
                 /* wait 2 seconds */
                 DWORD rv = apxHandleWait(gWorker, 2000, FALSE);
-                if (rv == WAIT_OBJECT_0 && !_exe_shutdown) {
-                    if (!bLoopWarningIssued) {
-                        apxLogWrite(APXLOG_MARK_WARN "Start method returned before stop method was called. This should not happen. Using loop with a fixed sleep of 2 seconds waiting for stop method to be called.");
-                        bLoopWarningIssued = TRUE;
-                    }
-                    /* XXXX apart error are we getting there??? */
-                    Sleep(2000);
-                    count = count + 2;
-                    if (count >= SO_STOPTIMEOUT) {
-                        apxLogWrite(APXLOG_MARK_WARN "waited %d sec, Timeout reached!" , count);
+                if (rv == WAIT_OBJECT_0 && _exe_shutdown) {
+                    /* Normal exit. NO-OP. */
+                } else if (rv == WAIT_TIMEOUT && !_exe_shutdown) {
+                    /* Normal running. */
+                    apxLogWrite(APXLOG_MARK_DEBUG "waiting until Worker is done...");
+                } else if (rv == WAIT_OBJECT_0 && !_exe_shutdown) {
+					/* Exit before stop was called, */
+                    if (_jni_startup) {
+                        /* JNI mode not being used correctly */
+                        if (!bLoopWarningIssued) {
+                            apxLogWrite(APXLOG_MARK_WARN "Start method returned before stop method was called. This should not happen. Using loop with a fixed sleep of 2 seconds waiting for stop method to be called.");
+                            bLoopWarningIssued = TRUE;
+                        }
+                        Sleep(2000);
+                    } else {
+                        /* Non-JNI mode has crashed */
+                        apxLogWrite(APXLOG_MARK_ERROR "Service '%S' has terminated abnormally.", _service_name);
                         break;
                     }
-                }
-                if (rv == WAIT_OBJECT_0)
-                    apxLogWrite(APXLOG_MARK_WARN "Worker has crashed or stopped!");
-                else
-                    apxLogWrite(APXLOG_MARK_DEBUG "waiting until Worker is done...");
+                } else if (rv != WAIT_OBJECT_0 && _exe_shutdown) {
+                    /* Stop has been called but service worker has not yet stopped. */
+                    /* do ... while loop will exit and stop timeout will be processed. */
+                } else if (rv == WAIT_ABANDONED || rv == WAIT_FAILED) {
+                    apxLogWrite(APXLOG_MARK_ERROR "Service '%S' has terminated abnormally.", _service_name);
+					break;
+				}
             } while (!_exe_shutdown);
 
             /* calculate remaing timeout */
@@ -2038,8 +2047,17 @@ void WINAPI serviceMain(DWORD argc, LPTSTR *argv)
         apxLogWrite(APXLOG_MARK_DEBUG "Waiting %d milliseconds for all threads to exit.", timeout);
         reportServiceStatus(SERVICE_STOP_PENDING, NO_ERROR, ONE_MINUTE_AS_MILLIS);
         if (!apxDestroyJvm(timeout)) {
-            /* if we are not using JAVA apxDestroyJvm does nothing, check the chid processes in case they hang */
+            /* if we are not using JAVA apxDestroyJvm does nothing */
             apxLogWrite(APXLOG_MARK_DEBUG "apxDestroyJvm did nothing or failed");
+            /* detach service process from console */
+            if (GetConsoleWindow() != NULL) {
+                apxLogWrite(APXLOG_MARK_DEBUG "Detaching service from console");
+                if (FreeConsole())
+                    apxLogWrite(APXLOG_MARK_DEBUG "Service detached from console");
+                else
+                    apxLogWrite(APXLOG_MARK_ERROR "Failed to detach service from console");
+            }
+            /* check the chid processes in case they hang */
             for (;;) {
                 if (!apxProcessTerminateChild( GetCurrentProcessId(), TRUE)) {
                     /* Just print the children processes once for debugging */
