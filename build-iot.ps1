@@ -64,8 +64,10 @@ function Install-BuildTools {
         $setupArgs = "modify --installPath `"$existing`" $add --quiet --wait --norestart"
         $p = Start-Process -FilePath $installer -ArgumentList $setupArgs -Wait -PassThru -Verb RunAs
     } else {
+        # Out-Host: winget's output must not become part of the function's return value.
         winget install --id $buildToolsId --exact --source winget --accept-package-agreements --accept-source-agreements `
-            --override "--quiet --wait --norestart $add"
+            --override "--quiet --wait --norestart $add" | Out-Host
+        if ($LASTEXITCODE -ne 0) { Write-Warning "winget exited with code $LASTEXITCODE." }
         $p = $null
     }
     if ($p -and $p.ExitCode -notin 0, 3010) { throw "Visual Studio installer failed with exit code $($p.ExitCode)." }
@@ -92,7 +94,8 @@ function Install-Jdk {
     if ($NoInstall) { throw 'No JDK found (JAVA_HOME with include\jni.h).' }
     Test-Winget
     Write-Host "Installing $jdkId ..."
-    winget install --id $jdkId --exact --source winget --accept-package-agreements --accept-source-agreements --silent
+    winget install --id $jdkId --exact --source winget --accept-package-agreements --accept-source-agreements --silent | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Warning "winget exited with code $LASTEXITCODE." }
     $jdk = Find-JavaHome
     if (-not $jdk) { throw 'No JDK found after the installation.' }
     return $jdk
