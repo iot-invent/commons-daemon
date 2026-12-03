@@ -40,8 +40,8 @@ The application side: download the package as `update.jar` into the working dire
 
 On Windows, from the repository root:
 
-    build-iot.cmd                 :: x64
-    build-iot.cmd -Arch arm64
+    build-iot.cmd                 :: x64, x86 and arm64
+    build-iot.cmd -Arch x64       :: one architecture, or a list: -Arch x64,x86
     build-iot.cmd -Clean
 
 The script installs missing tools with winget (Visual Studio Build Tools with the C++

@@ -3,8 +3,8 @@
 # Builds prunsrv.exe and prunmgr.exe of the IoT Invent fork (branch "iot").
 # Installs the Visual C++ Build Tools and a JDK with winget when they are missing.
 #
-#   .\build-iot.ps1                 # x64
-#   .\build-iot.ps1 -Arch arm64
+#   .\build-iot.ps1                 # x64, x86 and arm64
+#   .\build-iot.ps1 -Arch x64       # one architecture, or a list: -Arch x64,x86
 #   .\build-iot.ps1 -Clean
 #   .\build-iot.ps1 -NoInstall      # fail instead of installing missing tools
 #
@@ -12,8 +12,8 @@
 
 [CmdletBinding()]
 param(
-    [ValidateSet('x64', 'x86', 'arm64')]
-    [string] $Arch = 'x64',
+    # x64, x86, arm64; a comma separated list also works through build-iot.cmd
+    [string[]] $Arch = @('x64', 'x86', 'arm64'),
     [switch] $Clean,
     [switch] $NoInstall
 )
@@ -24,6 +24,13 @@ $vcComponent = 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64'
 $vcArmComponent = 'Microsoft.VisualStudio.Component.VC.Tools.ARM64'
 $buildToolsId = 'Microsoft.VisualStudio.BuildTools'
 $jdkId = 'EclipseAdoptium.Temurin.25.JDK'
+
+# powershell -File passes "x64,arm64" as one string
+$Arch = @($Arch | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim().ToLowerInvariant() } |
+    Where-Object { $_ } | Select-Object -Unique)
+foreach ($a in $Arch) {
+    if ($a -notin 'x64', 'x86', 'arm64') { throw "Unknown architecture '$a', use x64, x86 or arm64." }
+}
 
 function Test-Winget {
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
@@ -41,7 +48,7 @@ function Find-VsInstallation {
     $vswhere = Get-VsWhere
     if (-not $vswhere) { return $null }
     $required = @($vcComponent)
-    if ($Arch -eq 'arm64') { $required += $vcArmComponent }
+    if ($Arch -contains 'arm64') { $required += $vcArmComponent }
     $path = & $vswhere -latest -products * -requires $required -property installationPath
     if ($LASTEXITCODE -ne 0 -or -not $path) { return $null }
     return ($path | Select-Object -First 1)
@@ -52,7 +59,7 @@ function Install-BuildTools {
     Test-Winget
     Write-Host "Installing $buildToolsId with the C++ build tools workload ..."
     $add = '--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended'
-    if ($Arch -eq 'arm64') { $add += " --add $vcArmComponent" }
+    if ($Arch -contains 'arm64') { $add += " --add $vcArmComponent" }
     $vswhere = Get-VsWhere
     $existing = $null
     if ($vswhere) {
@@ -125,38 +132,46 @@ Write-Host "JAVA_HOME:     $javaHome"
 
 # --- build -------------------------------------------------------------------
 
-$vsArch = @{ x64 = 'amd64'; x86 = 'x86'; arm64 = 'arm64' }[$Arch]
 $hostArch = if ([Environment]::Is64BitOperatingSystem) { 'amd64' } else { 'x86' }
-$dist = Join-Path $root "dist\$Arch"
-New-Item -ItemType Directory -Force -Path $dist | Out-Null
+$target = if ($Clean) { 'clean' } else { 'install' }
 
-foreach ($app in 'prunsrv', 'prunmgr') {
-    $dir = Join-Path $root "src\native\windows\apps\$app"
-    $target = if ($Clean) { 'clean' } else { 'install' }
-    Write-Host "`n=== $app ($Arch, $target) ==="
-    $cmd = "call `"$vsDevCmd`" -no_logo -arch=$vsArch -host_arch=$hostArch && " +
-           "cd /d `"$dir`" && " +
-           "nmake /nologo BUILD_CPU=$Arch JAVA_HOME=`"$javaHome`" PREFIX=`"$dist`" $target 2>&1"
-    # Through Out-Host so the transcript records the compiler output.
-    & cmd.exe /d /c $cmd | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw "nmake for $app failed with exit code $LASTEXITCODE." }
+foreach ($a in $Arch) {
+    $vsArch = @{ x64 = 'amd64'; x86 = 'x86'; arm64 = 'arm64' }[$a]
+    $dist = Join-Path $root "dist\$a"
+    New-Item -ItemType Directory -Force -Path $dist | Out-Null
+
+    foreach ($app in 'prunsrv', 'prunmgr') {
+        $dir = Join-Path $root "src\native\windows\apps\$app"
+        Write-Host "`n=== $app ($a, $target) ==="
+        $cmd = "call `"$vsDevCmd`" -no_logo -arch=$vsArch -host_arch=$hostArch && " +
+               "cd /d `"$dir`" && " +
+               "nmake /nologo BUILD_CPU=$a JAVA_HOME=`"$javaHome`" PREFIX=`"$dist`" $target 2>&1"
+        # Through Out-Host so the transcript records the compiler output.
+        & cmd.exe /d /c $cmd | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "nmake for $app ($a) failed with exit code $LASTEXITCODE." }
+    }
+
+    if ($Clean) {
+        Remove-Item -Recurse -Force $dist -ErrorAction SilentlyContinue
+        continue
+    }
+    # nmake install puts x64/arm64 binaries into a sub directory (amd64, arm64); flatten it.
+    Get-ChildItem -Path $dist -Recurse -Include 'prunsrv.exe', 'prunmgr.exe' |
+        Where-Object { $_.DirectoryName -ne $dist } |
+        ForEach-Object { Move-Item -Force $_.FullName (Join-Path $dist $_.Name) }
 }
 
 if ($Clean) {
-    Remove-Item -Recurse -Force $dist -ErrorAction SilentlyContinue
     Write-Host 'Cleaned.'
     return
 }
 
-# nmake install puts x64/arm64 binaries into a sub directory (amd64, arm64); flatten it.
-Get-ChildItem -Path $dist -Recurse -Include 'prunsrv.exe', 'prunmgr.exe' |
-    Where-Object { $_.DirectoryName -ne $dist } |
-    ForEach-Object { Move-Item -Force $_.FullName (Join-Path $dist $_.Name) }
-
-Write-Host "`nResult in $dist"
-Get-ChildItem -Path $dist -Filter '*.exe' | ForEach-Object {
-    $hash = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant()
-    '{0}  {1}' -f $hash, $_.Name
+Write-Host "`nResult"
+foreach ($a in $Arch) {
+    Get-ChildItem -Path (Join-Path $root "dist\$a") -Filter '*.exe' | ForEach-Object {
+        $hash = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant()
+        Write-Host ('{0}  {1}\{2}' -f $hash, $a, $_.Name)
+    }
 }
 
 } finally {
