@@ -3,15 +3,16 @@
 # Builds prunsrv.exe and prunmgr.exe of the IoT Invent fork (branch "iot").
 # Installs the Visual C++ Build Tools and a JDK with winget when they are missing.
 #
-#   .\build-iot.ps1                 # x64, x86 and arm64
+#   .\build-iot.ps1                 # every product of products\, for x64, x86 and arm64
 #   .\build-iot.ps1 -Arch x64       # one architecture, or a list: -Arch x64,x86
 #   .\build-iot.ps1 -Clean
 #   .\build-iot.ps1 -NoInstall      # fail instead of installing missing tools
-#   .\build-iot.ps1 -Product crosstalk-agent        # a product of products\, or a list, or all
-#   .\build-iot.ps1 -IconDir <dir>  # other icons: procrunw.ico, procrunr.ico, procruns.ico
+#   .\build-iot.ps1 -Product crosstalk-agent        # one product of products\, or a list
+#   .\build-iot.ps1 -Product none   # prunsrv.exe and prunmgr.exe with the procrun icons
+#   .\build-iot.ps1 -IconDir <dir>  # the same with other icons: procrunw.ico, procrunr.ico, procruns.ico
 #
-# Output: dist\<arch>\prunsrv.exe and prunmgr.exe; with -Product dist\<product>\<arch>\<name>.exe
-# and <name>w.exe, with the product's icons. Log in build-iot.log
+# Output: dist\<product>\<arch>\<name>.exe and <name>w.exe with the product's icons; without a
+# product dist\<arch>\prunsrv.exe and prunmgr.exe. Log in build-iot.log
 
 [CmdletBinding()]
 param(
@@ -19,8 +20,8 @@ param(
     [string[]] $Arch = @('x64', 'x86', 'arm64'),
     [switch] $Clean,
     # Products of products\<name>: each gets its icons and its file names, see products\README.md.
-    # "all" builds every product.
-    [string[]] $Product = @(),
+    # "all" (the default) builds every product, "none" the plain procrun binaries.
+    [string[]] $Product = @('all'),
     # Directory with procrunw.ico (application), procrunr.ico (running) and procruns.ico
     # (stopped), which replace the procrun icons in this build only.
     [string] $IconDir,
@@ -42,6 +43,12 @@ foreach ($a in $Arch) {
 }
 $Product = @($Product | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ } |
     Select-Object -Unique)
+# -IconDir alone means the plain binaries with other icons.
+if ($IconDir -and -not $PSBoundParameters.ContainsKey('Product')) { $Product = @('none') }
+if ($Product -contains 'none') {
+    if ($Product.Count -gt 1) { throw '-Product none cannot be combined with products.' }
+    $Product = @()
+}
 $products = Join-Path $PSScriptRoot 'products'
 if ($Product -contains 'all') {
     $Product = @(Get-ChildItem -Path $products -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'product.psd1') } |

@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <!-- rtlscloud Edge: a cloud with the location pin of an Edge below it. -->
+  <!-- rtlscloud Edge: the device icon of the Edge's web interface (hyper-iconset:device of
+       rtlscloud core), the one beside the application name in the menu. -->
   <rect x="8" y="8" width="240" height="240" rx="44" fill="#007BFF"/>
-  <path fill="#fff" d="M78 136 a34 34 0 0 1 2-67.9 a50 50 0 0 1 94-6 a37 37 0 0 1 6 73.9 Z"/>
-  <path fill="#fff" fill-rule="evenodd" stroke="#007BFF" stroke-width="10" stroke-linejoin="round"
-        d="M116 234 L91 192 A30 30 0 1 1 141 192 Z M116 163 a12 12 0 1 0 0.01 0 Z"/>
+  <path fill="#fff" transform="translate(44 40) scale(8.4)"
+        d="M 17 3 L 15 3 L 15 9 L 5 9 L 5 3 L 3 3 L 3 9 L 0 9 L 0 17 L 20 17 L 20 9 L 17 9 Z M 5 14 L 3 14 L 3 12 L 5 12 Z M 8 14 L 6 14 L 6 12 L 8 12 Z"/>
   <!--STATUS-->
 </svg>

@@ -40,7 +40,7 @@ The application side: download the package as `update.jar` into the working dire
 
 On Windows, from the repository root:
 
-    build-iot.cmd                 :: x64, x86 and arm64
+    build-iot.cmd                 :: every product, for x64, x86 and arm64
     build-iot.cmd -Arch x64       :: one architecture, or a list: -Arch x64,x86
     build-iot.cmd -Clean
 
@@ -49,9 +49,9 @@ workload, Temurin JDK for `jni.h`) and writes `dist\<arch>\prunsrv.exe` and `pru
 with their SHA-256, the whole output goes to `build-iot.log`. `-NoInstall` fails instead of
 installing.
 
-A product builds under its own name and with its own icons: `build-iot.cmd -Product
-crosstalk-agent` writes `dist\crosstalk-agent\<arch>\crosstalk-agent.exe` (prunsrv) and
-`crosstalk-agentw.exe` (prunmgr), `-Product all` every product of `products/`, see
-[products/README.md](products/README.md). The icons replace the procrun icons for that build
-only, the sources stay unchanged. `-IconDir <dir>` takes the three icons from another
-directory for a plain build.
+Every product of `products/` builds under its own name and with its own icons, e.g.
+`dist\crosstalk-agent\<arch>\crosstalk-agent.exe` (prunsrv) and `crosstalk-agentw.exe`
+(prunmgr), see [products/README.md](products/README.md). `-Product crosstalk-agent` builds one
+product, or a list. The icons replace the procrun icons for that build only, the sources stay
+unchanged. `-Product none` builds the plain `dist\<arch>\prunsrv.exe` and `prunmgr.exe`,
+`-IconDir <dir>` the same with the three icons of another directory.

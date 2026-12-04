@@ -1,7 +1,7 @@
 # Products
 
-Each directory is a product that uses the service runner under its own name, built with
-`build-iot.cmd -Product <name>` (a list, or `all`):
+Each directory is a product that uses the service runner under its own name, built by
+`build-iot.cmd` (all of them, the default) or `build-iot.cmd -Product <name>` (one, or a list):
 
 | Directory         | Files                                          |
 |-------------------|------------------------------------------------|
