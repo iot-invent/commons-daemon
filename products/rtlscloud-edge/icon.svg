@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- rtlscloud Edge: a cloud with the location pin of an Edge below it. -->
+  <rect x="8" y="8" width="240" height="240" rx="44" fill="#007BFF"/>
+  <path fill="#fff" d="M78 136 a34 34 0 0 1 2-67.9 a50 50 0 0 1 94-6 a37 37 0 0 1 6 73.9 Z"/>
+  <path fill="#fff" fill-rule="evenodd" stroke="#007BFF" stroke-width="10" stroke-linejoin="round"
+        d="M116 234 L91 192 A30 30 0 1 1 141 192 Z M116 163 a12 12 0 1 0 0.01 0 Z"/>
+  <!--STATUS-->
+</svg>

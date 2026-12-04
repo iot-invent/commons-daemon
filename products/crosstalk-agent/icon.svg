@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- CrossTalk Agent: the location pin with radio waves of the CrossTalk logo. -->
+  <rect x="8" y="8" width="240" height="240" rx="44" fill="#0444B0"/>
+  <g transform="translate(9 10)">
+  <g fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round">
+    <path d="M78.5 105.4 A72 72 0 0 1 129.4 54.5"/>
+    <path d="M51.4 98.1 A100 100 0 0 1 122.1 27.4"/>
+  </g>
+  <path fill="#fff" fill-rule="evenodd"
+        d="M148 216 L108.2 147 A46 46 0 1 1 187.8 147 Z M148 106 a18 18 0 1 0 0.01 0 Z"/>
+  </g>
+  <!--STATUS-->
+</svg>

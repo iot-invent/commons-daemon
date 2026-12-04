@@ -7,15 +7,20 @@
 #   .\build-iot.ps1 -Arch x64       # one architecture, or a list: -Arch x64,x86
 #   .\build-iot.ps1 -Clean
 #   .\build-iot.ps1 -NoInstall      # fail instead of installing missing tools
-#   .\build-iot.ps1 -IconDir <dir>  # icons of a product: procrunw.ico, procrunr.ico, procruns.ico
+#   .\build-iot.ps1 -Product crosstalk-agent        # a product of products\, or a list, or all
+#   .\build-iot.ps1 -IconDir <dir>  # other icons: procrunw.ico, procrunr.ico, procruns.ico
 #
-# Output: dist\<arch>\prunsrv.exe, dist\<arch>\prunmgr.exe, log in build-iot.log
+# Output: dist\<arch>\prunsrv.exe and prunmgr.exe; with -Product dist\<product>\<arch>\<name>.exe
+# and <name>w.exe, with the product's icons. Log in build-iot.log
 
 [CmdletBinding()]
 param(
     # x64, x86, arm64; a comma separated list also works through build-iot.cmd
     [string[]] $Arch = @('x64', 'x86', 'arm64'),
     [switch] $Clean,
+    # Products of products\<name>: each gets its icons and its file names, see products\README.md.
+    # "all" builds every product.
+    [string[]] $Product = @(),
     # Directory with procrunw.ico (application), procrunr.ico (running) and procruns.ico
     # (stopped), which replace the procrun icons in this build only.
     [string] $IconDir,
@@ -35,6 +40,17 @@ $Arch = @($Arch | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim().
 foreach ($a in $Arch) {
     if ($a -notin 'x64', 'x86', 'arm64') { throw "Unknown architecture '$a', use x64, x86 or arm64." }
 }
+$Product = @($Product | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ } |
+    Select-Object -Unique)
+$products = Join-Path $PSScriptRoot 'products'
+if ($Product -contains 'all') {
+    $Product = @(Get-ChildItem -Path $products -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'product.psd1') } |
+        ForEach-Object { $_.Name })
+}
+foreach ($p in $Product) {
+    if (-not (Test-Path (Join-Path $products "$p\product.psd1"))) { throw "Unknown product '$p', see $products." }
+}
+if ($Product -and $IconDir) { throw '-Product brings its own icons, leave out -IconDir.' }
 
 function Test-Winget {
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
@@ -123,10 +139,8 @@ if ($Clean) {
         Get-ChildItem -Path (Join-Path $root "src\native\windows\apps\$app") -Directory -Filter 'WIN*_*' |
             ForEach-Object { Remove-Item -Recurse -Force $_.FullName; Write-Host "Removed $($_.FullName)" }
     }
-    foreach ($a in $Arch) {
-        $dist = Join-Path $root "dist\$a"
-        if (Test-Path $dist) { Remove-Item -Recurse -Force $dist; Write-Host "Removed $dist" }
-    }
+    $dist = Join-Path $root 'dist'
+    if (Test-Path $dist) { Remove-Item -Recurse -Force $dist; Write-Host "Removed $dist" }
     Write-Host 'Cleaned.'
     return
 }
@@ -155,58 +169,83 @@ Write-Host "JAVA_HOME:     $javaHome"
 
 # --- build -------------------------------------------------------------------
 
-# Icons of a product: copied over src\native\windows\resources for this build and restored
-# afterwards. The .res files are always rebuilt, nmake does not see a changed icon.
+# One build per variant: the plain procrun binaries, or one per product. Icons of a product are
+# copied over src\native\windows\resources for its build and restored afterwards. The .res
+# files are always rebuilt, nmake does not see a changed icon, and a new .res relinks the exe.
 $resources = Join-Path $root 'src\native\windows\resources'
 $icons = 'procrunw.ico', 'procrunr.ico', 'procruns.ico'
-$iconBackup = $null
-if ($IconDir) {
-    foreach ($i in $icons) {
-        if (-not (Test-Path (Join-Path $IconDir $i))) { throw "$i is missing in $IconDir." }
+$variants = @()
+if ($Product) {
+    foreach ($p in $Product) {
+        $def = Import-PowerShellDataFile (Join-Path $products "$p\product.psd1")
+        if ($def.Name -notmatch '^[A-Za-z0-9._-]+$') { throw "products\$p\product.psd1: Name '$($def.Name)' is no file name." }
+        $variants += @{ Label = $p; Icons = Join-Path $products $p; Name = $def.Name; Dist = Join-Path $root "dist\$p" }
     }
+} else {
+    $variants += @{ Label = 'procrun'; Icons = $IconDir; Name = $null; Dist = Join-Path $root 'dist' }
+}
+foreach ($v in $variants) {
+    if (-not $v.Icons) { continue }
+    foreach ($i in $icons) {
+        if (-not (Test-Path (Join-Path $v.Icons $i))) { throw "$i is missing in $($v.Icons)." }
+    }
+}
+$iconBackup = $null
+if ($variants | Where-Object { $_.Icons }) {
     $iconBackup = Join-Path ([IO.Path]::GetTempPath()) "procrun-icons-$PID"
     New-Item -ItemType Directory -Force -Path $iconBackup | Out-Null
-    foreach ($i in $icons) {
-        Copy-Item (Join-Path $resources $i) $iconBackup
-        Copy-Item -Force (Join-Path $IconDir $i) $resources
-    }
-    Write-Host "Icons:         $IconDir"
-}
-foreach ($app in 'prunsrv', 'prunmgr') {
-    Get-ChildItem -Path (Join-Path $root "src\native\windows\apps\$app") -Recurse -Filter '*.res' |
-        Remove-Item -Force
+    foreach ($i in $icons) { Copy-Item (Join-Path $resources $i) $iconBackup }
 }
 
 $hostArch = if ([Environment]::Is64BitOperatingSystem) { 'amd64' } else { 'x86' }
 $target = 'install'
+$results = @()
 
-foreach ($a in $Arch) {
-    $vsArch = @{ x64 = 'amd64'; x86 = 'x86'; arm64 = 'arm64' }[$a]
-    $dist = Join-Path $root "dist\$a"
-    New-Item -ItemType Directory -Force -Path $dist | Out-Null
-
-    foreach ($app in 'prunsrv', 'prunmgr') {
-        $dir = Join-Path $root "src\native\windows\apps\$app"
-        Write-Host "`n=== $app ($a, $target) ==="
-        $cmd = "call `"$vsDevCmd`" -no_logo -arch=$vsArch -host_arch=$hostArch && " +
-               "cd /d `"$dir`" && " +
-               "nmake /nologo BUILD_CPU=$a JAVA_HOME=`"$javaHome`" PREFIX=`"$dist`" $target 2>&1"
-        # Through Out-Host so the transcript records the compiler output.
-        & cmd.exe /d /c $cmd | Out-Host
-        if ($LASTEXITCODE -ne 0) { throw "nmake for $app ($a) failed with exit code $LASTEXITCODE." }
+foreach ($v in $variants) {
+    $iconSource = if ($v.Icons) { $v.Icons } else { $iconBackup }
+    if ($iconSource) {
+        foreach ($i in $icons) { Copy-Item -Force (Join-Path $iconSource $i) $resources }
+        Write-Host "`nIcons:         $iconSource"
     }
 
-    # nmake install puts x64/arm64 binaries into a sub directory (amd64, arm64); flatten it.
-    Get-ChildItem -Path $dist -Recurse -Include 'prunsrv.exe', 'prunmgr.exe' |
-        Where-Object { $_.DirectoryName -ne $dist } |
-        ForEach-Object { Move-Item -Force $_.FullName (Join-Path $dist $_.Name) }
+    foreach ($a in $Arch) {
+        $vsArch = @{ x64 = 'amd64'; x86 = 'x86'; arm64 = 'arm64' }[$a]
+        $dist = Join-Path $v.Dist $a
+        New-Item -ItemType Directory -Force -Path $dist | Out-Null
+
+        foreach ($app in 'prunsrv', 'prunmgr') {
+            $dir = Join-Path $root "src\native\windows\apps\$app"
+            Get-ChildItem -Path $dir -Recurse -Filter '*.res' | Remove-Item -Force
+            Write-Host "`n=== $($v.Label): $app ($a, $target) ==="
+            $cmd = "call `"$vsDevCmd`" -no_logo -arch=$vsArch -host_arch=$hostArch && " +
+                   "cd /d `"$dir`" && " +
+                   "nmake /nologo BUILD_CPU=$a JAVA_HOME=`"$javaHome`" PREFIX=`"$dist`" $target 2>&1"
+            # Through Out-Host so the transcript records the compiler output.
+            & cmd.exe /d /c $cmd | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "nmake for $app ($a) failed with exit code $LASTEXITCODE." }
+        }
+
+        # nmake install puts x64/arm64 binaries into a sub directory (amd64, arm64); flatten it.
+        Get-ChildItem -Path $dist -Recurse -Include 'prunsrv.exe', 'prunmgr.exe' |
+            Where-Object { $_.DirectoryName -ne $dist } |
+            ForEach-Object { Move-Item -Force $_.FullName (Join-Path $dist $_.Name) }
+        Get-ChildItem -Path $dist -Directory | Where-Object { $_.Name -in 'amd64', 'arm64' } |
+            Remove-Item -Recurse -Force
+
+        # A product's names: prunmgr opens the service named like its own exe without the "w".
+        if ($v.Name) {
+            Move-Item -Force (Join-Path $dist 'prunsrv.exe') (Join-Path $dist "$($v.Name).exe")
+            Move-Item -Force (Join-Path $dist 'prunmgr.exe') (Join-Path $dist "$($v.Name)w.exe")
+        }
+        $results += $dist
+    }
 }
 
 Write-Host "`nResult"
-foreach ($a in $Arch) {
-    Get-ChildItem -Path (Join-Path $root "dist\$a") -Filter '*.exe' | ForEach-Object {
+foreach ($dist in $results) {
+    Get-ChildItem -Path $dist -Filter '*.exe' | ForEach-Object {
         $hash = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant()
-        Write-Host ('{0}  {1}\{2}' -f $hash, $a, $_.Name)
+        Write-Host ('{0}  {1}' -f $hash, $_.FullName.Substring($root.Length + 1))
     }
 }
 

@@ -49,7 +49,9 @@ workload, Temurin JDK for `jni.h`) and writes `dist\<arch>\prunsrv.exe` and `pru
 with their SHA-256, the whole output goes to `build-iot.log`. `-NoInstall` fails instead of
 installing.
 
-A product with its own icons builds with `-IconDir <dir>`: the directory holds `procrunw.ico`
-(application icon), `procrunr.ico` (tray, service running) and `procruns.ico` (tray, service
-stopped). They replace the procrun icons for this build only, the sources stay unchanged. The
-CrossTalk Agent keeps its icons in `dist/se/install/windows/icons` of crosstalk-agent.
+A product builds under its own name and with its own icons: `build-iot.cmd -Product
+crosstalk-agent` writes `dist\crosstalk-agent\<arch>\crosstalk-agent.exe` (prunsrv) and
+`crosstalk-agentw.exe` (prunmgr), `-Product all` every product of `products/`, see
+[products/README.md](products/README.md). The icons replace the procrun icons for that build
+only, the sources stay unchanged. `-IconDir <dir>` takes the three icons from another
+directory for a plain build.
